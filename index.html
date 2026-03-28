@@ -1,0 +1,579 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>손익분기점 시뮬레이터</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Nanum+Gothic:wght@400;700;800&family=Black+Han+Sans&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0d0f1a;
+    --panel: #131627;
+    --border: #1e2340;
+    --accent1: #00e5ff;
+    --cost-color: #ff4d6d;
+    --profit-color: #69ff47;
+    --bep-color: #ffd740;
+    --text: #e8eaf6;
+    --text-dim: #7986cb;
+  }
+  * { margin:0; padding:0; box-sizing:border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Nanum Gothic', sans-serif;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  header {
+    padding: 14px 28px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    flex-shrink: 0;
+  }
+  header h1 {
+    font-family: 'Black Han Sans', sans-serif;
+    font-size: 1.3rem;
+    background: linear-gradient(90deg, var(--accent1), #7c4dff);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  header span { font-size: 0.72rem; color: var(--text-dim); letter-spacing: 0.1em; }
+
+  .layout {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  .sidebar {
+    width: 295px;
+    flex-shrink: 0;
+    border-right: 1px solid var(--border);
+    padding: 18px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    overflow-y: auto;
+  }
+
+  .section-label {
+    font-size: 0.6rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--text-dim);
+    margin-bottom: 8px;
+  }
+
+  .slider-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 13px 15px;
+  }
+  .slider-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 11px;
+  }
+  .slider-name { font-size: 0.8rem; font-weight: 700; }
+  .slider-sub  { font-size: 0.67rem; color: var(--text-dim); margin-top: 2px; }
+  .slider-val  { font-family: 'Black Han Sans', sans-serif; font-size: 0.95rem; white-space: nowrap; margin-left: 8px; }
+
+  input[type=range] {
+    -webkit-appearance: none;
+    width: 100%; height: 4px;
+    border-radius: 2px;
+    outline: none;
+    cursor: pointer;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 0 6px rgba(255,255,255,0.45);
+  }
+
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .kpi-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 11px 13px;
+    position: relative;
+    overflow: hidden;
+  }
+  .kpi-card::after {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+  }
+  .kpi-bep::after    { background: var(--bep-color); }
+  .kpi-margin::after { background: var(--profit-color); }
+  .kpi-rev::after    { background: var(--accent1); }
+  .kpi-safe::after   { background: var(--cost-color); }
+
+  .kpi-label { font-size: 0.6rem; letter-spacing: 0.1em; text-transform: uppercase; color: var(--text-dim); margin-bottom: 4px; }
+  .kpi-val   { font-family: 'Black Han Sans', sans-serif; font-size: 1rem; }
+  .kpi-bep    .kpi-val { color: var(--bep-color); }
+  .kpi-margin .kpi-val { color: var(--profit-color); }
+  .kpi-rev    .kpi-val { color: var(--accent1); }
+  .kpi-safe   .kpi-val { color: var(--cost-color); }
+  .kpi-note { font-size: 0.63rem; color: var(--text-dim); margin-top: 2px; }
+
+  .badge {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 4px 11px; border-radius: 20px;
+    font-size: 0.7rem; font-weight: 700; letter-spacing: 0.04em;
+  }
+  .badge::before {
+    content: ''; width: 6px; height: 6px; border-radius: 50%;
+    background: currentColor; animation: blink 1.4s infinite;
+  }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.3} }
+  .badge-profit { background:rgba(105,255,71,.1); color:var(--profit-color); border:1px solid rgba(105,255,71,.3); }
+  .badge-loss   { background:rgba(255,77,109,.1);  color:var(--cost-color);   border:1px solid rgba(255,77,109,.3); }
+  .badge-break  { background:rgba(255,215,64,.1);  color:var(--bep-color);    border:1px solid rgba(255,215,64,.3); }
+
+  .chart-area {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    padding: 18px 22px;
+    gap: 10px;
+    overflow: hidden;
+    min-width: 0;
+  }
+  .chart-top {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    flex-shrink: 0;
+  }
+  .legend { display:flex; align-items:center; gap:6px; font-size:0.72rem; color:var(--text-dim); }
+  .legend-line { width:20px; height:3px; border-radius:2px; }
+
+  .chart-wrap {
+    flex: 1;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px;
+    position: relative;
+    min-height: 0;
+  }
+
+  .qty-row {
+    display: flex; align-items: center; gap: 10px; flex-shrink: 0;
+  }
+  .qty-row label { font-size: 0.73rem; color: var(--text-dim); white-space: nowrap; }
+  .qty-row strong { font-family: 'Black Han Sans', sans-serif; font-size: 0.88rem; min-width: 62px; text-align: right; }
+
+  .formula {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 9px; padding: 11px 14px;
+    font-size: 0.7rem; color: var(--text-dim); line-height: 1.9;
+  }
+  .formula strong {
+    color: var(--bep-color); font-family: 'Black Han Sans', sans-serif;
+    display: block; margin-bottom: 2px; font-size: 0.76rem;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>손익분기점 시뮬레이터</h1>
+  <span>BREAK-EVEN POINT ANALYSIS</span>
+  <div id="status-wrap" style="margin-left:auto"></div>
+</header>
+
+<div class="layout">
+  <aside class="sidebar">
+    <div>
+      <div class="section-label">변수 설정</div>
+
+      <div class="slider-card" style="border-left:3px solid #ff8a65">
+        <div class="slider-top">
+          <div>
+            <div class="slider-name">고정비</div>
+            <div class="slider-sub">임대료 · 인건비 · 감가상각</div>
+          </div>
+          <div class="slider-val" style="color:#ff8a65" id="v-fixed">₩5,000,000</div>
+        </div>
+        <input type="range" id="s-fixed" min="500000" max="20000000" step="100000" value="5000000">
+      </div>
+
+      <div style="height:8px"></div>
+
+      <div class="slider-card" style="border-left:3px solid #ba68c8">
+        <div class="slider-top">
+          <div>
+            <div class="slider-name">단위당 변동비</div>
+            <div class="slider-sub">재료비 · 포장비 · 운송비</div>
+          </div>
+          <div class="slider-val" style="color:#ba68c8" id="v-variable">₩3,000</div>
+        </div>
+        <input type="range" id="s-variable" min="100" max="30000" step="100" value="3000">
+      </div>
+
+      <div style="height:8px"></div>
+
+      <div class="slider-card" style="border-left:3px solid #00e5ff">
+        <div class="slider-top">
+          <div>
+            <div class="slider-name">제품 판매가</div>
+            <div class="slider-sub">소비자 판매 가격</div>
+          </div>
+          <div class="slider-val" style="color:#00e5ff" id="v-price">₩8,000</div>
+        </div>
+        <input type="range" id="s-price" min="1000" max="50000" step="100" value="8000">
+      </div>
+    </div>
+
+    <div>
+      <div class="section-label">핵심 지표</div>
+      <div class="kpi-grid">
+        <div class="kpi-card kpi-bep">
+          <div class="kpi-label">BEP 판매량</div>
+          <div class="kpi-val" id="k-qty">—</div>
+          <div class="kpi-note">개 판매 시 손익분기</div>
+        </div>
+        <div class="kpi-card kpi-margin">
+          <div class="kpi-label">단위 공헌이익</div>
+          <div class="kpi-val" id="k-margin">—</div>
+          <div class="kpi-note">판매가 − 변동비</div>
+        </div>
+        <div class="kpi-card kpi-rev">
+          <div class="kpi-label">BEP 매출액</div>
+          <div class="kpi-val" id="k-rev">—</div>
+          <div class="kpi-note">손익분기 매출</div>
+        </div>
+        <div class="kpi-card kpi-safe">
+          <div class="kpi-label">안전한계율</div>
+          <div class="kpi-val" id="k-safe">—</div>
+          <div class="kpi-note">현재 수량 기준</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="formula">
+      <strong>BEP 판매량 = 고정비 ÷ (판매가 − 변동비)</strong>
+      공헌이익 = 판매가 − 변동비<br>
+      BEP 매출 = BEP 판매량 × 판매가<br>
+      안전한계율 = (현재량 − BEP량) ÷ 현재량
+    </div>
+  </aside>
+
+  <main class="chart-area">
+    <div class="chart-top">
+      <div class="legend"><div class="legend-line" style="background:#00e5ff"></div>총매출</div>
+      <div class="legend"><div class="legend-line" style="background:#ff4d6d"></div>총비용</div>
+      <div class="legend">
+        <div style="width:20px;height:2px;border-top:2px dashed #ffd740"></div>손익분기점
+      </div>
+    </div>
+
+    <div class="chart-wrap">
+      <canvas id="myChart"></canvas>
+    </div>
+
+    <div class="qty-row">
+      <label>현재 판매량</label>
+      <input type="range" id="s-qty" min="0" max="5000" step="10" value="1500" style="flex:1">
+      <strong id="v-qty">1,500개</strong>
+    </div>
+  </main>
+</div>
+
+<script>
+let fixedCost    = 5000000;
+let variableCost = 3000;
+let unitPrice    = 8000;
+let currentQty   = 1500;
+let chartMaxQty  = 3000;
+
+function fmtWon(v) {
+  const a = Math.abs(v);
+  if (a >= 1e8) return '₩' + (v/1e8).toFixed(1) + '억';
+  if (a >= 1e6) return '₩' + (v/1e4).toFixed(0) + '만';
+  if (a >= 1e4) return '₩' + Math.round(v/1000) + '천';
+  return '₩' + Math.round(v).toLocaleString();
+}
+
+function setSliderGrad(el, color) {
+  const min = +el.min, max = +el.max, val = +el.value;
+  const p = ((val - min) / (max - min) * 100).toFixed(1);
+  el.style.background = `linear-gradient(to right,${color} ${p}%,#2a2d42 ${p}%)`;
+}
+
+// ── BEP + 데이터 계산 ──
+function getBep() {
+  const cm = unitPrice - variableCost;
+  return cm > 0 ? fixedCost / cm : Infinity;
+}
+
+function buildChartData() {
+  const bep = getBep();
+  const STEPS = 100;
+  chartMaxQty = isFinite(bep)
+    ? Math.max(bep * 2.2, currentQty * 1.5, 300)
+    : Math.max(currentQty * 2.5, 300);
+
+  const labels = [], rev = [], cost = [];
+  for (let i = 0; i <= STEPS; i++) {
+    const q = chartMaxQty / STEPS * i;
+    labels.push(Math.round(q));
+    rev.push(Math.round(q * unitPrice));
+    cost.push(Math.round(fixedCost + q * variableCost));
+  }
+  return { labels, rev, cost, bep };
+}
+
+// ── 커스텀 플러그인 (BEP 선 + 현재 수량 마커) ──
+const overlayPlugin = {
+  id: 'overlay',
+  afterDatasetsDraw(chart) {
+    const ctx = chart.ctx;
+    const xScale = chart.scales.x;
+    const yScale = chart.scales.y;
+    const bep = getBep();
+
+    // --- BEP 수직선 ---
+    if (isFinite(bep) && bep <= chartMaxQty) {
+      const bepIdx = bep / chartMaxQty * 100;
+      const xPx    = xScale.getPixelForValue(bepIdx);
+      const yBepPx = yScale.getPixelForValue(Math.round(bep * unitPrice));
+      const yBot   = yScale.getPixelForValue(yScale.min);
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.setLineDash([6, 4]);
+      ctx.strokeStyle = '#ffd740';
+      ctx.lineWidth   = 1.8;
+      ctx.shadowColor = 'rgba(255,215,64,0.6)';
+      ctx.shadowBlur  = 8;
+      ctx.moveTo(xPx, yBepPx);
+      ctx.lineTo(xPx, yBot);
+      ctx.stroke();
+
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.arc(xPx, yBepPx, 7, 0, Math.PI * 2);
+      ctx.fillStyle   = '#ffd740';
+      ctx.shadowColor = 'rgba(255,215,64,0.9)';
+      ctx.shadowBlur  = 14;
+      ctx.fill();
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth   = 2;
+      ctx.shadowBlur  = 0;
+      ctx.stroke();
+
+      ctx.font      = 'bold 12px "Nanum Gothic",sans-serif';
+      ctx.fillStyle = '#ffd740';
+      const lx = xPx > chart.chartArea.right - 110 ? xPx - 12 : xPx + 12;
+      ctx.textAlign = xPx > chart.chartArea.right - 110 ? 'right' : 'left';
+      ctx.fillText('BEP ' + Math.ceil(bep).toLocaleString() + '개', lx, yBepPx - 14);
+      ctx.restore();
+    }
+
+    // --- 현재 수량 마커 ---
+    if (currentQty >= 0 && currentQty <= chartMaxQty) {
+      const cIdx  = currentQty / chartMaxQty * 100;
+      const xPx   = xScale.getPixelForValue(cIdx);
+      const yRevPx  = yScale.getPixelForValue(Math.round(currentQty * unitPrice));
+      const yCostPx = yScale.getPixelForValue(Math.round(fixedCost + currentQty * variableCost));
+      const yTop    = chart.chartArea.top;
+      const yBot    = yScale.getPixelForValue(yScale.min);
+
+      ctx.save();
+      ctx.setLineDash([4, 3]);
+      ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+      ctx.lineWidth   = 1;
+      ctx.beginPath();
+      ctx.moveTo(xPx, yTop + 20);
+      ctx.lineTo(xPx, yBot);
+      ctx.stroke();
+
+      ctx.setLineDash([]);
+      [[xPx, yRevPx, '#00e5ff', 'rgba(0,229,255,0.8)'],
+       [xPx, yCostPx, '#ff4d6d', 'rgba(255,77,109,0.8)']].forEach(([cx, cy, fc, sc]) => {
+        ctx.beginPath();
+        ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+        ctx.fillStyle   = fc;
+        ctx.shadowColor = sc;
+        ctx.shadowBlur  = 10;
+        ctx.fill();
+      });
+
+      ctx.shadowBlur  = 0;
+      ctx.font        = '11px "Nanum Gothic",sans-serif';
+      ctx.fillStyle   = 'rgba(255,255,255,0.5)';
+      ctx.textAlign   = 'center';
+      ctx.fillText('현재', xPx, yTop + 14);
+      ctx.restore();
+    }
+  }
+};
+
+// ── Chart.js 초기화 ──
+const initD = buildChartData();
+const chart = new Chart(document.getElementById('myChart'), {
+  type: 'line',
+  plugins: [overlayPlugin],
+  data: {
+    labels: initD.labels,
+    datasets: [
+      {
+        label: '총매출',
+        data: initD.rev,
+        borderColor: '#00e5ff',
+        borderWidth: 2.5,
+        pointRadius: 0,
+        tension: 0,
+        fill: false
+      },
+      {
+        label: '총비용',
+        data: initD.cost,
+        borderColor: '#ff4d6d',
+        borderWidth: 2.5,
+        pointRadius: 0,
+        tension: 0,
+        fill: false
+      }
+    ]
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    animation: { duration: 250, easing: 'easeOutQuart' },
+    interaction: { mode: 'index', intersect: false },
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        backgroundColor: '#0d0f1a',
+        borderColor: '#1e2340',
+        borderWidth: 1,
+        titleColor: '#7986cb',
+        bodyColor: '#e8eaf6',
+        padding: 11,
+        callbacks: {
+          title(items) {
+            return '판매량: ' + Number(items[0].label).toLocaleString() + '개';
+          },
+          label(item) {
+            return item.dataset.label + ': ₩' + item.raw.toLocaleString();
+          }
+        }
+      }
+    },
+    scales: {
+      x: {
+        type: 'linear',
+        min: 0,
+        max: 100,
+        ticks: {
+          color: '#7986cb',
+          font: { family: '"Nanum Gothic",sans-serif', size: 11 },
+          maxTicksLimit: 6,
+          callback(val) {
+            return Math.round(val / 100 * chartMaxQty).toLocaleString();
+          }
+        },
+        grid:   { color: 'rgba(255,255,255,0.04)' },
+        border: { color: 'rgba(255,255,255,0.15)' },
+        title:  { display: true, text: '판매량 (개)', color: '#7986cb', font: { size: 11 } }
+      },
+      y: {
+        ticks: {
+          color: '#7986cb',
+          font: { family: '"Nanum Gothic",sans-serif', size: 11 },
+          maxTicksLimit: 6,
+          callback: v => fmtWon(v)
+        },
+        grid:   { color: 'rgba(255,255,255,0.04)' },
+        border: { color: 'rgba(255,255,255,0.15)' }
+      }
+    }
+  }
+});
+
+// ── KPI 업데이트 ──
+function updateKpi() {
+  const cm  = unitPrice - variableCost;
+  const bep = cm > 0 ? fixedCost / cm : Infinity;
+  const bepRev = isFinite(bep) ? bep * unitPrice : Infinity;
+
+  document.getElementById('k-qty').textContent    = isFinite(bep) ? Math.ceil(bep).toLocaleString() + '개' : '∞';
+  document.getElementById('k-margin').textContent = cm > 0 ? fmtWon(cm) : '—';
+  document.getElementById('k-rev').textContent    = isFinite(bepRev) ? fmtWon(bepRev) : '—';
+
+  const safety = isFinite(bep) && currentQty > 0
+    ? Math.max(0, (currentQty - bep) / currentQty * 100).toFixed(1) + '%'
+    : '—';
+  document.getElementById('k-safe').textContent = safety;
+
+  const profit = currentQty * unitPrice - (fixedCost + currentQty * variableCost);
+  let html;
+  if (!isFinite(bep)) {
+    html = '<span class="badge badge-loss">판매가 ≤ 변동비 · BEP 없음</span>';
+  } else if (Math.abs(currentQty - bep) <= bep * 0.03) {
+    html = '<span class="badge badge-break">손익분기점 근접</span>';
+  } else if (profit >= 0) {
+    html = `<span class="badge badge-profit">흑자 · ${fmtWon(profit)} 이익</span>`;
+  } else {
+    html = `<span class="badge badge-loss">적자 · ${fmtWon(Math.abs(profit))} 손실</span>`;
+  }
+  document.getElementById('status-wrap').innerHTML = html;
+}
+
+// ── 전체 업데이트 ──
+function fullUpdate() {
+  const d = buildChartData();
+  chart.data.labels           = d.labels;
+  chart.data.datasets[0].data = d.rev;
+  chart.data.datasets[1].data = d.cost;
+  chart.update('active');
+  updateKpi();
+}
+
+// ── 슬라이더 바인딩 ──
+const sliders = [
+  { id:'s-fixed',    color:'#ff8a65', onChange: v => { fixedCost    = v; document.getElementById('v-fixed').textContent    = '₩' + v.toLocaleString(); } },
+  { id:'s-variable', color:'#ba68c8', onChange: v => { variableCost = v; document.getElementById('v-variable').textContent = '₩' + v.toLocaleString(); } },
+  { id:'s-price',    color:'#00e5ff', onChange: v => { unitPrice    = v; document.getElementById('v-price').textContent    = '₩' + v.toLocaleString(); } },
+  { id:'s-qty',      color:'#7c4dff', onChange: v => { currentQty   = v; document.getElementById('v-qty').textContent      = v.toLocaleString() + '개'; } },
+];
+
+sliders.forEach(({ id, color, onChange }) => {
+  const el = document.getElementById(id);
+  setSliderGrad(el, color);
+  el.addEventListener('input', function() {
+    onChange(+this.value);
+    setSliderGrad(this, color);
+    fullUpdate();
+  });
+});
+
+// 초기 KPI
+updateKpi();
+</script>
+</body>
+</html>
